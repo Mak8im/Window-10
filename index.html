@@ -1,1 +1,1102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Windows 10 в браузере</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
 
+        body {
+            overflow: hidden;
+            height: 100vh;
+            background-color: #000;
+            color: white;
+            user-select: none;
+        }
+
+        /* Область выделения мышкой */
+        #selection-area {
+            position: absolute;
+            border: 1px dashed #0078d7;
+            background-color: rgba(0, 120, 215, 0.1);
+            z-index: 50;
+            display: none;
+        }
+
+        /* Экран загрузки установки */
+        #install-loader {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #0078d7;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .windows-logo {
+            width: 150px;
+            height: 150px;
+            margin-bottom: 40px;
+            position: relative;
+        }
+
+        .windows-logo::before {
+            content: "";
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, 
+                #f25022 0%, #f25022 50%, 
+                #7fba00 50%, #7fba00 100%);
+            clip-path: polygon(0 0, 50% 0, 50% 50%, 0 50%);
+        }
+
+        .windows-logo::after {
+            content: "";
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, 
+                #00a4ef 0%, #00a4ef 50%, 
+                #ffb900 50%, #ffb900 100%);
+            clip-path: polygon(50% 0, 100% 0, 100% 50%, 50% 50%);
+        }
+
+        .loading-text {
+            color: white;
+            font-size: 18px;
+            margin-bottom: 20px;
+        }
+
+        .loading-bar {
+            width: 300px;
+            height: 4px;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .loading-progress {
+            height: 100%;
+            width: 0%;
+            background-color: white;
+        }
+
+        /* Рабочий стол */
+        #desktop {
+            width: 100%;
+            height: 100%;
+            background-color: #0078d7;
+            background-image: url('https://images.unsplash.com/photo-1505506874110-6a7a69069a08?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1887&q=80');
+            background-size: cover;
+            background-position: center;
+            position: relative;
+            display: none;
+        }
+
+        /* Значки рабочего стола */
+        .desktop-icons {
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        .desktop-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 70px;
+            cursor: pointer;
+            padding: 5px;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+        }
+
+        .desktop-icon:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .desktop-icon.selected {
+            background-color: rgba(0, 120, 215, 0.3);
+        }
+
+        .icon-image {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 5px;
+            background-color: white;
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+        }
+
+        .icon-label {
+            color: white;
+            font-size: 12px;
+            text-align: center;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Окно приложения */
+        .window {
+            position: absolute;
+            background-color: white;
+            border-radius: 5px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: none;
+            z-index: 10;
+        }
+
+        .window-header {
+            background-color: #0078d7;
+            color: white;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+        }
+
+        .window-title {
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 5px;
+        }
+
+        .window-control {
+            width: 25px;
+            height: 25px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 3px;
+            transition: background-color 0.2s;
+        }
+
+        .window-control:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .window-content {
+            padding: 15px;
+            height: calc(100% - 40px);
+            overflow: auto;
+            color: #333;
+        }
+
+        /* Панель задач */
+        #taskbar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 40px;
+            background-color: rgba(30, 30, 30, 0.9);
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            z-index: 100;
+        }
+
+        /* Кнопка Пуск */
+        #start-button {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+
+        .windows-icon {
+            width: 20px;
+            height: 20px;
+            background: linear-gradient(135deg, 
+                #f25022 0%, #f25022 50%, 
+                #7fba00 50%, #7fba00 100%);
+            clip-path: polygon(0 0, 50% 0, 50% 50%, 0 50%);
+            position: relative;
+        }
+
+        .windows-icon::after {
+            content: "";
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, 
+                #00a4ef 0%, #00a4ef 50%, 
+                #ffb900 50%, #ffb900 100%);
+            clip-path: polygon(50% 0, 100% 0, 100% 50%, 50% 50%);
+        }
+
+        /* Панель поиска */
+        #search-box {
+            flex: 1;
+            max-width: 400px;
+            height: 30px;
+            background-color: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            color: rgba(255, 255, 255, 0.7);
+            margin-right: 10px;
+        }
+
+        /* Значки приложений на панели задач */
+        .taskbar-icons {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .taskbar-icon {
+            width: 35px;
+            height: 35px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+        }
+
+        .taskbar-icon:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .taskbar-icon.active {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .taskbar-icon i {
+            color: white;
+            font-size: 18px;
+        }
+
+        /* Системный трей */
+        #system-tray {
+            display: flex;
+            align-items: center;
+            margin-left: auto;
+            color: white;
+            font-size: 12px;
+            gap: 10px;
+        }
+
+        .tray-icon {
+            width: 30px;
+            height: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 3px;
+            transition: background-color 0.2s;
+        }
+
+        .tray-icon:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Меню Пуск */
+        #start-menu {
+            position: absolute;
+            bottom: 40px;
+            left: 0;
+            width: 500px;
+            height: 600px;
+            background-color: rgba(30, 30, 30, 0.95);
+            border-radius: 5px 5px 0 0;
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            z-index: 99;
+        }
+
+        .start-menu-header {
+            grid-column: 1 / 3;
+            padding: 20px;
+            color: white;
+            font-size: 24px;
+            font-weight: 300;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .apps-list {
+            padding: 10px;
+            overflow-y: auto;
+        }
+
+        .app-item {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+        }
+
+        .app-item:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .app-icon {
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            background-color: white;
+            border-radius: 3px;
+        }
+
+        .live-tiles {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        .live-tile {
+            background-color: #0078d7;
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .live-tile:hover {
+            transform: scale(1.05);
+        }
+
+        .live-tile.large {
+            grid-column: 1 / 3;
+        }
+
+        .live-tile.blue {
+            background-color: #0078d7;
+        }
+
+        .live-tile.green {
+            background-color: #107c10;
+        }
+
+        .live-tile.red {
+            background-color: #e81123;
+        }
+
+        .live-tile.orange {
+            background-color: #d83b01;
+        }
+
+        .start-menu-footer {
+            grid-column: 1 / 3;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            color: white;
+            cursor: pointer;
+        }
+
+        .user-avatar {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background-color: #0078d7;
+            margin-right: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .power-options {
+            display: flex;
+            gap: 10px;
+        }
+
+        .power-option {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+        }
+
+        .power-option:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Стили для приложения "Этот компьютер" */
+        .explorer-content {
+            display: flex;
+            height: 100%;
+        }
+
+        .explorer-sidebar {
+            width: 200px;
+            background-color: #f5f5f5;
+            border-right: 1px solid #ddd;
+            padding: 10px;
+        }
+
+        .explorer-main {
+            flex: 1;
+            padding: 10px;
+        }
+
+        .sidebar-item {
+            padding: 8px 10px;
+            cursor: pointer;
+            border-radius: 3px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+        }
+
+        .sidebar-item:hover {
+            background-color: #e1e1e1;
+        }
+
+        .sidebar-item.active {
+            background-color: #d0e8ff;
+        }
+
+        .sidebar-icon {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            background-color: #0078d7;
+            border-radius: 3px;
+        }
+
+        .drive-section {
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 500;
+            margin-bottom: 10px;
+            color: #0078d7;
+        }
+
+        .drive-item {
+            display: flex;
+            align-items: center;
+            padding: 8px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .drive-item:hover {
+            background-color: #f0f0f0;
+        }
+
+        .drive-icon {
+            width: 24px;
+            height: 24px;
+            background-color: #0078d7;
+            border-radius: 3px;
+            margin-right: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 12px;
+        }
+
+        .drive-info {
+            flex: 1;
+        }
+
+        .drive-name {
+            font-weight: 500;
+        }
+
+        .drive-details {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .progress-bar {
+            height: 4px;
+            background-color: #e1e1e1;
+            border-radius: 2px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .progress {
+            height: 100%;
+            background-color: #0078d7;
+        }
+
+        .devices-section {
+            margin-top: 20px;
+        }
+
+        /* Анимации */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        /* Контекстное меню */
+        #context-menu {
+            position: absolute;
+            background-color: white;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            padding: 5px 0;
+            z-index: 200;
+            display: none;
+        }
+
+        .context-item {
+            padding: 8px 15px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .context-item:hover {
+            background-color: #f0f0f0;
+        }
+
+        .context-separator {
+            height: 1px;
+            background-color: #e1e1e1;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- Область выделения мышкой -->
+    <div id="selection-area"></div>
+
+    <!-- Контекстное меню -->
+    <div id="context-menu">
+        <div class="context-item" id="context-open">Открыть</div>
+        <div class="context-item" id="context-pin">Закрепить на панели задач</div>
+        <div class="context-separator"></div>
+        <div class="context-item" id="context-cut">Вырезать</div>
+        <div class="context-item" id="context-copy">Копировать</div>
+        <div class="context-item" id="context-paste">Вставить</div>
+        <div class="context-separator"></div>
+        <div class="context-item" id="context-new">Создать</div>
+        <div class="context-item" id="context-display">Параметры отображения</div>
+        <div class="context-item" id="context-personalize">Персонализация</div>
+    </div>
+
+    <!-- Рабочий стол -->
+    <div id="desktop">
+        <!-- Значки рабочего стола -->
+        <div class="desktop-icons">
+            <div class="desktop-icon" data-app="explorer">
+                <div class="icon-image">💻</div>
+                <div class="icon-label">Этот компьютер</div>
+            </div>
+            <div class="desktop-icon" data-app="recycle">
+                <div class="icon-image">🗑️</div>
+                <div class="icon-label">Корзина</div>
+            </div>
+            <div class="desktop-icon" data-app="documents">
+                <div class="icon-image">📄</div>
+                <div class="icon-label">Документы</div>
+            </div>
+            <div class="desktop-icon" data-app="pictures">
+                <div class="icon-image">🖼️</div>
+                <div class="icon-label">Изображения</div>
+            </div>
+        </div>
+
+        <!-- Окно "Этот компьютер" -->
+        <div class="window" id="explorer-window" style="width: 800px; height: 500px; top: 100px; left: 200px;">
+            <div class="window-header">
+                <div class="window-title">Этот компьютер</div>
+                <div class="window-controls">
+                    <div class="window-control" id="explorer-minimize">−</div>
+                    <div class="window-control" id="explorer-maximize">□</div>
+                    <div class="window-control" id="explorer-close">×</div>
+                </div>
+            </div>
+            <div class="window-content">
+                <div class="explorer-content">
+                    <div class="explorer-sidebar">
+                        <div class="sidebar-item active">
+                            <div class="sidebar-icon"></div>
+                            <div>Этот компьютер</div>
+                        </div>
+                        <div class="sidebar-item">
+                            <div class="sidebar-icon"></div>
+                            <div>Рабочий стол</div>
+                        </div>
+                        <div class="sidebar-item">
+                            <div class="sidebar-icon"></div>
+                            <div>Документы</div>
+                        </div>
+                        <div class="sidebar-item">
+                            <div class="sidebar-icon"></div>
+                            <div>Изображения</div>
+                        </div>
+                        <div class="sidebar-item">
+                            <div class="sidebar-icon"></div>
+                            <div>Музыка</div>
+                        </div>
+                        <div class="sidebar-item">
+                            <div class="sidebar-icon"></div>
+                            <div>Видео</div>
+                        </div>
+                    </div>
+                    <div class="explorer-main">
+                        <div class="drive-section">
+                            <div class="section-title">Устройства и диски</div>
+                            <div class="drive-item">
+                                <div class="drive-icon">C:</div>
+                                <div class="drive-info">
+                                    <div class="drive-name">Локальный диск (C:)</div>
+                                    <div class="drive-details">245 ГБ свободно из 465 ГБ</div>
+                                    <div class="progress-bar">
+                                        <div class="progress" style="width: 47%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="drive-item">
+                                <div class="drive-icon">D:</div>
+                                <div class="drive-info">
+                                    <div class="drive-name">Локальный диск (D:)</div>
+                                    <div class="drive-details">892 ГБ свободно из 931 ГБ</div>
+                                    <div class="progress-bar">
+                                        <div class="progress" style="width: 4%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="devices-section">
+                            <div class="section-title">Устройства и принтеры</div>
+                            <div class="drive-item">
+                                <div class="drive-icon">📀</div>
+                                <div class="drive-info">
+                                    <div class="drive-name">DVD-дисковод (E:)</div>
+                                    <div class="drive-details">Нет диска</div>
+                                </div>
+                            </div>
+                            <div class="drive-item">
+                                <div class="drive-icon">📷</div>
+                                <div class="drive-info">
+                                    <div class="drive-name">Canon EOS 5D</div>
+                                    <div class="drive-details">Подключено</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Панель задач -->
+        <div id="taskbar">
+            <!-- Кнопка Пуск -->
+            <div id="start-button">
+                <div class="windows-icon"></div>
+            </div>
+
+            <!-- Панель поиска -->
+            <div id="search-box">
+                Поиск в Windows
+            </div>
+
+            <!-- Значки приложений на панели задач -->
+            <div class="taskbar-icons">
+                <div class="taskbar-icon" data-app="explorer">
+                    <i>💻</i>
+                </div>
+                <div class="taskbar-icon" data-app="edge">
+                    <i>🌐</i>
+                </div>
+                <div class="taskbar-icon" data-app="store">
+                    <i>🛒</i>
+                </div>
+            </div>
+
+            <!-- Системный трей -->
+            <div id="system-tray">
+                <div class="tray-icon" id="network-icon">
+                    <i>📶</i>
+                </div>
+                <div class="tray-icon" id="volume-icon">
+                    <i>🔊</i>
+                </div>
+                <div id="datetime">
+                    <div id="time">13:45</div>
+                    <div id="date">25.10.2023</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Меню Пуск -->
+        <div id="start-menu">
+            <div class="start-menu-header">
+                Пуск
+            </div>
+            <div class="apps-list">
+                <div class="app-item" data-app="explorer">
+                    <div class="app-icon"></div>
+                    <div>Проводник</div>
+                </div>
+                <div class="app-item" data-app="settings">
+                    <div class="app-icon"></div>
+                    <div>Параметры</div>
+                </div>
+                <div class="app-item" data-app="store">
+                    <div class="app-icon"></div>
+                    <div>Microsoft Store</div>
+                </div>
+                <div class="app-item" data-app="photos">
+                    <div class="app-icon"></div>
+                    <div>Фотографии</div>
+                </div>
+                <div class="app-item" data-app="calculator">
+                    <div class="app-icon"></div>
+                    <div>Калькулятор</div>
+                </div>
+                <div class="app-item" data-app="notepad">
+                    <div class="app-icon"></div>
+                    <div>Блокнот</div>
+                </div>
+            </div>
+            <div class="live-tiles">
+                <div class="live-tile blue" data-app="weather">
+                    <div>Погода</div>
+                    <div>+15°C</div>
+                </div>
+                <div class="live-tile green" data-app="news">
+                    <div>Новости</div>
+                </div>
+                <div class="live-tile red" data-app="mail">
+                    <div>Почта</div>
+                    <div>3 новых</div>
+                </div>
+                <div class="live-tile orange large" data-app="calendar">
+                    <div>Календарь</div>
+                    <div>25 октября 2023</div>
+                </div>
+            </div>
+            <div class="start-menu-footer">
+                <div class="user-profile">
+                    <div class="user-avatar" id="user-avatar">П</div>
+                    <div id="user-name">Пользователь</div>
+                </div>
+                <div class="power-options">
+                    <div class="power-option" id="power-off">
+                        <i>⏻</i>
+                    </div>
+                    <div class="power-option" id="restart">
+                        <i>↻</i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Инициализация после загрузки DOM
+        document.addEventListener('DOMContentLoaded', function() {
+            // Показываем рабочий стол сразу (без установки)
+            document.getElementById('desktop').style.display = 'block';
+            
+            // Инициализация рабочего стола
+            initializeDesktop();
+        });
+
+        function initializeDesktop() {
+            const desktop = document.getElementById('desktop');
+            const startButton = document.getElementById('start-button');
+            const startMenu = document.getElementById('start-menu');
+            const timeElement = document.getElementById('time');
+            const dateElement = document.getElementById('date');
+            const powerOffButton = document.getElementById('power-off');
+            const restartButton = document.getElementById('restart');
+            const explorerWindow = document.getElementById('explorer-window');
+            const explorerClose = document.getElementById('explorer-close');
+            const contextMenu = document.getElementById('context-menu');
+            const selectionArea = document.getElementById('selection-area');
+            
+            let isSelecting = false;
+            let startX, startY;
+            
+            // Обновление времени и даты
+            function updateDateTime() {
+                const now = new Date();
+                const hours = now.getHours().toString().padStart(2, '0');
+                const minutes = now.getMinutes().toString().padStart(2, '0');
+                const day = now.getDate().toString().padStart(2, '0');
+                const month = (now.getMonth() + 1).toString().padStart(2, '0');
+                const year = now.getFullYear();
+                
+                timeElement.textContent = `${hours}:${minutes}`;
+                dateElement.textContent = `${day}.${month}.${year}`;
+            }
+            
+            updateDateTime();
+            setInterval(updateDateTime, 60000); // Обновлять время каждую минуту
+            
+            // Открытие/закрытие меню Пуск
+            startButton.addEventListener('click', function() {
+                if (startMenu.style.display === 'grid') {
+                    startMenu.style.display = 'none';
+                } else {
+                    startMenu.style.display = 'grid';
+                    startMenu.classList.add('fade-in');
+                }
+            });
+            
+            // Закрытие меню Пуск при клике вне его
+            document.addEventListener('click', function(event) {
+                if (!startMenu.contains(event.target) && !startButton.contains(event.target)) {
+                    startMenu.style.display = 'none';
+                }
+            });
+            
+            // Обработка кликов по приложениям
+            const appElements = document.querySelectorAll('.app-item, .desktop-icon, .taskbar-icon, .live-tile');
+            appElements.forEach(function(element) {
+                element.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    const app = this.getAttribute('data-app');
+                    
+                    if (app === 'explorer') {
+                        explorerWindow.style.display = 'block';
+                        explorerWindow.classList.add('fade-in');
+                    } else {
+                        alert(`Запуск приложения: ${app}`);
+                    }
+                    
+                    // Добавляем активный класс к значку на панели задач
+                    const taskbarIcons = document.querySelectorAll('.taskbar-icon');
+                    taskbarIcons.forEach(icon => icon.classList.remove('active'));
+                    
+                    const activeTaskbarIcon = document.querySelector(`.taskbar-icon[data-app="${app}"]`);
+                    if (activeTaskbarIcon) {
+                        activeTaskbarIcon.classList.add('active');
+                    }
+                    
+                    // Закрываем меню Пуск при запуске приложения
+                    startMenu.style.display = 'none';
+                });
+            });
+            
+            // Закрытие окна "Этот компьютер"
+            explorerClose.addEventListener('click', function() {
+                explorerWindow.style.display = 'none';
+                
+                // Убираем активный класс с значка на панели задач
+                const taskbarIcons = document.querySelectorAll('.taskbar-icon');
+                taskbarIcons.forEach(icon => icon.classList.remove('active'));
+            });
+            
+            // Обработка кнопок питания
+            powerOffButton.addEventListener('click', function() {
+                if (confirm('Вы действительно хотите выключить компьютер?')) {
+                    document.getElementById('desktop').style.display = 'none';
+                    
+                    // Имитация выключения
+                    setTimeout(function() {
+                        alert('Система завершила работу');
+                        // В реальном приложении здесь будет перезагрузка страницы
+                    }, 2000);
+                }
+            });
+            
+            restartButton.addEventListener('click', function() {
+                if (confirm('Вы действительно хотите перезагрузить компьютер?')) {
+                    document.getElementById('desktop').style.display = 'none';
+                    
+                    // Имитация перезагрузки
+                    setTimeout(function() {
+                        location.reload();
+                    }, 2000);
+                }
+            });
+            
+            // Контекстное меню рабочего стола
+            desktop.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+                
+                // Позиционируем контекстное меню
+                contextMenu.style.left = e.pageX + 'px';
+                contextMenu.style.top = e.pageY + 'px';
+                contextMenu.style.display = 'block';
+                
+                // Снимаем выделение с иконок
+                document.querySelectorAll('.desktop-icon').forEach(icon => {
+                    icon.classList.remove('selected');
+                });
+            });
+            
+            // Закрытие контекстного меню при клике вне его
+            document.addEventListener('click', function() {
+                contextMenu.style.display = 'none';
+            });
+            
+            // Обработка элементов контекстного меню
+            document.getElementById('context-open').addEventListener('click', function() {
+                alert('Открытие выбранного элемента');
+                contextMenu.style.display = 'none';
+            });
+            
+            document.getElementById('context-personalize').addEventListener('click', function() {
+                alert('Открытие параметров персонализации');
+                contextMenu.style.display = 'none';
+            });
+            
+            // Выделение мышкой на рабочем столе
+            desktop.addEventListener('mousedown', function(e) {
+                // Игнорируем правую кнопку мыши и клики по элементам
+                if (e.button !== 0 || e.target.closest('.desktop-icon') || e.target.closest('.window')) {
+                    return;
+                }
+                
+                isSelecting = true;
+                startX = e.pageX;
+                startY = e.pageY;
+                
+                // Сбрасываем предыдущее выделение
+                selectionArea.style.width = '0';
+                selectionArea.style.height = '0';
+                selectionArea.style.left = startX + 'px';
+                selectionArea.style.top = startY + 'px';
+                selectionArea.style.display = 'block';
+                
+                // Снимаем выделение с иконок
+                document.querySelectorAll('.desktop-icon').forEach(icon => {
+                    icon.classList.remove('selected');
+                });
+                
+                e.preventDefault();
+            });
+            
+            document.addEventListener('mousemove', function(e) {
+                if (!isSelecting) return;
+                
+                const currentX = e.pageX;
+                const currentY = e.pageY;
+                
+                const width = Math.abs(currentX - startX);
+                const height = Math.abs(currentY - startY);
+                
+                const left = Math.min(currentX, startX);
+                const top = Math.min(currentY, startY);
+                
+                selectionArea.style.width = width + 'px';
+                selectionArea.style.height = height + 'px';
+                selectionArea.style.left = left + 'px';
+                selectionArea.style.top = top + 'px';
+                
+                // Проверяем, какие иконки попадают в область выделения
+                document.querySelectorAll('.desktop-icon').forEach(icon => {
+                    const rect = icon.getBoundingClientRect();
+                    
+                    // Проверяем пересечение области выделения и иконки
+                    if (
+                        left < rect.right &&
+                        left + width > rect.left &&
+                        top < rect.bottom &&
+                        top + height > rect.top
+                    ) {
+                        icon.classList.add('selected');
+                    } else {
+                        icon.classList.remove('selected');
+                    }
+                });
+            });
+            
+            document.addEventListener('mouseup', function() {
+                isSelecting = false;
+                selectionArea.style.display = 'none';
+            });
+            
+            // Перетаскивание окон
+            let isDragging = false;
+            let dragOffsetX, dragOffsetY;
+            let currentWindow;
+            
+            document.querySelectorAll('.window-header').forEach(header => {
+                header.addEventListener('mousedown', function(e) {
+                    isDragging = true;
+                    currentWindow = this.parentElement;
+                    
+                    const rect = currentWindow.getBoundingClientRect();
+                    dragOffsetX = e.clientX - rect.left;
+                    dragOffsetY = e.clientY - rect.top;
+                    
+                    // Поднимаем окно поверх других
+                    document.querySelectorAll('.window').forEach(window => {
+                        window.style.zIndex = '10';
+                    });
+                    currentWindow.style.zIndex = '20';
+                });
+            });
+            
+            document.addEventListener('mousemove', function(e) {
+                if (!isDragging || !currentWindow) return;
+                
+                const x = e.clientX - dragOffsetX;
+                const y = e.clientY - dragOffsetY;
+                
+                currentWindow.style.left = x + 'px';
+                currentWindow.style.top = y + 'px';
+            });
+            
+            document.addEventListener('mouseup', function() {
+                isDragging = false;
+                currentWindow = null;
+            });
+        }
+    </script>
+</body>
+</html>
